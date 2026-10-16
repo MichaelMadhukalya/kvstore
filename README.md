@@ -1,2 +1,2 @@
 # kvstore
-C++ based key-value store for operations based on custom binary protocol
+C++ based key-value store based on custom binary protocol using a Python client.
