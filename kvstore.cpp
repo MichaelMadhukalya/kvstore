@@ -135,7 +135,12 @@ static bool handle_client(Socket client) {
 	}
 
 	uint32_t frame_length = read_u32(frame.header.data());
-	if (frame_length < 1 || frame_length > MAX_FRAME_SIZE) {
+	// Zero length frames are treated as pings and responded to immediately with an OK response
+	if (frame_length == 0) {
+		ok(client, "OK");
+		return true;
+	}
+	if (frame_length > MAX_FRAME_SIZE) {
 		std::cerr << "Invalid frame length: " << frame_length << ". Max: " << MAX_FRAME_SIZE << '\n';
 		return false;
 	}
