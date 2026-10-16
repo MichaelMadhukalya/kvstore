@@ -1,0 +1,10 @@
+^C:\USERS\M_MAD\SOURCE\REPOS\KVSTORE\BUILD\CMAKEFILES\97EBCF6946778C5EC0B0850A39998821\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SC:/Users/m_mad/source/repos/kvstore -BC:/Users/m_mad/source/repos/kvstore/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/Users/m_mad/source/repos/kvstore/build/kvstore.slnx
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

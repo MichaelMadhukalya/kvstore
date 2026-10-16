@@ -1,0 +1,3 @@
+C:/Users/m_mad/source/repos/kvstore/build/CMakeFiles/kvstore.dir
+C:/Users/m_mad/source/repos/kvstore/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/m_mad/source/repos/kvstore/build/CMakeFiles/ZERO_CHECK.dir
