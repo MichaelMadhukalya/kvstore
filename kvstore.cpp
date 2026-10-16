@@ -1,5 +1,4 @@
-﻿
-#include <array>
+﻿#include <array>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -163,7 +162,7 @@ static bool handle_client(Socket client) {
 	recv_exact(client, reinterpret_cast<char*> (&frame.value_length), 2);
 	total_length += sizeof(frame.value_length);
 
-	frame._namespace = std::vector<char>(frame.namespace_length);
+	frame._namespace = std::vector<uint8_t>(frame.namespace_length);
 	if (!recv_exact(client, reinterpret_cast<char*> (frame._namespace.data()), frame._namespace.size())) {
 		std::cerr << "Failed to get namespace\n";
 		return false;
@@ -171,7 +170,7 @@ static bool handle_client(Socket client) {
 	total_length += static_cast<uint32_t> (frame._namespace.size());
 
 	uint32_t key_length = static_cast<uint32_t> (read_u16(frame.key_length.data()));
-	frame.key = std::vector<char>(key_length);
+	frame.key = std::vector<uint8_t>(key_length);
 	if (!recv_exact(client, reinterpret_cast<char*> (frame.key.data()), frame.key.size())) {
 		std::cerr << "Failed to get key\n";
 		return false;
@@ -180,7 +179,7 @@ static bool handle_client(Socket client) {
 
 	uint32_t value_length = static_cast<uint32_t> (read_u16(frame.value_length.data()));
 	if (value_length > 0) {
-		frame.value = std::vector<char>(value_length);
+		frame.value = std::vector<uint8_t>(value_length);
 		recv_exact(client, reinterpret_cast<char*> (frame.value.data()), frame.value.size());
 		total_length += static_cast<uint32_t> (frame.value.size());
 	}
@@ -190,9 +189,9 @@ static bool handle_client(Socket client) {
 	total_length += sizeof(frame.footer);
 	if (frame_length == total_length) {
 		std::optional<std::string> result = process(frame.operation,
-			std::string(frame._namespace.data(), frame._namespace.size()),
-			std::string(frame.key.data(), frame.key.size()),
-			std::string(frame.value.data(), frame.value.size()));
+			std::string(reinterpret_cast<const char*>(frame._namespace.data()), frame._namespace.size()),
+			std::string(reinterpret_cast<const char*>(frame.key.data()), frame.key.size()),
+			std::string(reinterpret_cast<const char*>(frame.value.data()), frame.value.size()));
 		if (result.has_value()) {
 			ok(client, result.value());
 		}

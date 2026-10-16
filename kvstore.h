@@ -1,7 +1,4 @@
-﻿// peach.h : Include file for standard system include files,
-// or project specific include files.
-
-#pragma once
+﻿#pragma once
 
 #include <iostream>
 #include <array>
@@ -30,9 +27,9 @@ typedef struct Frame {
 	uint8_t namespace_length;				// length of namespace
 	std::array<uint8_t, 2> key_length{};	// length of the frame
 	std::array<uint8_t, 2> value_length{};	// length of the frame
-	std::vector<char> _namespace;			// namespace
-	std::vector<char> key;					// key 
-	std::vector<char> value;				// value
+	std::vector<uint8_t> _namespace;		// namespace
+	std::vector<uint8_t> key;				// key 
+	std::vector<uint8_t> value;				// value
 	uint32_t footer;						// footer for CRC check
 };
 

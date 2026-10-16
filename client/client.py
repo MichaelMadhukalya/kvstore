@@ -10,15 +10,15 @@ CRC = struct.Struct(">I")
 MAX_FRAME_SIZE = 4 + 1 + 1 + 2 + 2 + 256 + 65536 + 4
 MAX_NAMESPACE_SIZE = 255
 
-# Communication with server via UNIX domain socket on loopback interface
+# Host address and port details
 HOST = "127.0.0.1"
 PORT = 1753
 
 class Operation(IntEnum):
-    NAMESPACE = 0
-    GET = 1
-    SET = 2
-    DELETE = 3
+    NAMESPACE = 0x00
+    GET = 0x01
+    SET = 0x02
+    DELETE = 0x03
 
 def encode_frame(op: Operation, namespace: str, key: str, value: str | None = None) -> bytes:
     if not 0 <= len(namespace) <= MAX_NAMESPACE_SIZE:
@@ -81,7 +81,7 @@ if __name__ == "__main__":
         )
         socket.sendall(frame)
 
-        # Read response
+        # Read and print response
         status_code, response_text = recv_frame(socket)
         status_code = int.from_bytes(status_code, byteorder="big", signed=False)
         response_text = response_text.decode("utf-8")
