@@ -10,15 +10,15 @@ CRC = struct.Struct(">I")
 MAX_FRAME_SIZE = 4 + 1 + 1 + 2 + 2 + 256 + 65536 + 4
 MAX_NAMESPACE_SIZE = 255
 
-# Host address and port details
+# Communication with server via UNIX domain socket on loopback interface
 HOST = "127.0.0.1"
 PORT = 1753
 
 class Operation(IntEnum):
-    NAMESPACE = 0x00
-    GET = 0x01
-    SET = 0x02
-    DELETE = 0x03
+    NAMESPACE = 0
+    GET = 1
+    SET = 2
+    DELETE = 3
 
 def encode_frame(op: Operation, namespace: str, key: str, value: str | None = None) -> bytes:
     if not 0 <= len(namespace) <= MAX_NAMESPACE_SIZE:
@@ -49,9 +49,6 @@ def encode_frame(op: Operation, namespace: str, key: str, value: str | None = No
     checksum = zlib.crc32(prefix) & 0xFFFFFFFF
     return prefix + CRC.pack(checksum)
 
-def send_frame(sock: socket.socket, frame: bytes) -> None:
-    sock.sendall(frame)
-
 def recv_exact(sock: socket.socket, size: int) -> bytes:
     chunks = bytearray()
     while len(chunks) < size:
@@ -66,23 +63,75 @@ def recv_frame(sock: socket.socket) -> tuple:
     total_length, = HEADER.unpack(header)
     return recv_exact(sock, 1), recv_exact(sock, total_length - 1)
 
+def send_frame(sock: socket.socket, frame: bytes) -> tuple:
+    socket.sendall(frame)
+    status_code, response_text = recv_frame(socket)
+    status_code = int.from_bytes(status_code, byteorder="big", signed=False)
+    response_text = response_text.decode("utf-8")
+    return status_code, response_text
+
+def run(sock: socket.socket, op: str, args=None) -> tuple | None:
+    if op == "get":
+        frame = encode_frame(Operation.GET, namespace=args[0], key=args[1], value=None)
+        return send_frame(sock, frame)
+    elif op == "set":
+        frame = encode_frame(Operation.SET, namespace=args[0], key=args[1], value=args[2])
+        return send_frame(sock, frame)
+    elif op == "del":
+        frame = encode_frame(Operation.DELETE, namespace=args[0], key=args[1], value=None)
+        return send_frame(sock, frame)
+    else:
+        return None
+
+def show_help():
+    print("""
+        KVStore Client — Help
+        --------------------
+        Commands:
+          SET <namespace> <key> <value>  Store a value
+          GET <namespace> <key>          Retrieve a value
+          DEL <namespace> <key>          Delete a key
+          HELP                           Show this help
+          EXIT                           Disconnect and exit
+        
+        Examples:
+          SET default user:123 Alice
+          GET default user:123
+          DEL default user:123
+          HELP
+          EXIT
+    """)
+
 if __name__ == "__main__":
-    # Socket semantics: AF_INET (IPv4), SOCK_STREAM (TCP)
+    import os
+    import sys
+
+    # OS check
+    if "nt" in os.name:
+        os.system("cls")
+    else:
+        os.system("clear")
+
+    # Socket semantics for connection set up
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as socket:
         socket.connect((HOST, PORT))
-        print("Connected to server ...")
-
-        # Send binary frame
-        frame = encode_frame(
-            Operation.SET,
-            namespace="default",
-            key="user:123",
-            value="Alice"
-        )
-        socket.sendall(frame)
-
-        # Read and print response
-        status_code, response_text = recv_frame(socket)
-        status_code = int.from_bytes(status_code, byteorder="big", signed=False)
-        response_text = response_text.decode("utf-8")
-        print(status_code, response_text)
+        print("> Connected to kvstore " + HOST + " on " +
+              str(PORT) + ". Enter commands to execute. Type exit to end.")
+        # Execute commands
+        while True:
+            cmd = input("> ")
+            args = cmd.split(" ")
+            if len(args) > 0:
+                args[0] = args[0].lower()
+                if args[0] == "exit":
+                    sys.exit(0)
+                elif args[0] == "namespace":
+                    print("Unsupported command")
+                elif args[0] == "help":
+                    show_help()
+                else:
+                    if args[0] == "set" and len(args) < 4:
+                        print("> SET requires four arguments. Usage SET <namespace> <key> <value>")
+                    else:
+                        result = run(socket, args[0], args=args[1: ])
+                        print(result)

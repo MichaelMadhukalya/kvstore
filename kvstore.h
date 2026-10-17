@@ -12,6 +12,8 @@
 constexpr uint8_t OK = 0x00;
 constexpr uint8_t LENGTH_ERROR = 0x01;
 
+// Host and port information
+const std::string HOST = "127.0.0.1";
 constexpr uint16_t PORT = 1753;
 
 constexpr uint32_t MAX_FRAME_SIZE = 4 + 1 + 1 + 2 + 2 + 256 + 65536 + 4;
@@ -30,7 +32,7 @@ typedef struct Frame {
 	std::vector<uint8_t> _namespace;		// namespace
 	std::vector<uint8_t> key;				// key 
 	std::vector<uint8_t> value;				// value
-	uint32_t footer;						// footer for CRC check
+	std::array<uint8_t, 4> footer{};		// footer for CRC check
 };
 
 // KVStore class definition

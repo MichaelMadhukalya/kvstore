@@ -107,6 +107,10 @@ static bool ok(Socket s, const std::string& message) {
 
 static std::optional<std::string> process(uint8_t operation, const std::string& ns,
 	const std::string& key, const std::string& value) {
+	std::cout << "Processing operation: " << static_cast<int>(operation)
+		<< ", Namespace: " << ns
+		<< ", Key: " << key
+		<< ", Value: " << value << '\n';
 	std::optional<std::string> result;
 	switch (operation) {
 	case 0x00: // NAMESPACE
@@ -127,89 +131,95 @@ static std::optional<std::string> process(uint8_t operation, const std::string& 
 }
 
 static bool handle_client(Socket client) {
-	Frame frame{};
-	uint32_t total_length = 0;
-	if (!recv_exact(client, reinterpret_cast<char*> (frame.header.data()), frame.header.size())) {
-		std::cerr << "Bad header received\n";
-		return false;
-	}
+	while (true) {
+		Frame frame{};
+		uint32_t total_length = 0;
+		if (!recv_exact(client, reinterpret_cast<char*> (frame.header.data()), frame.header.size())) {
+			std::cerr << "Bad header received\n";
+			return false;
+		}
 
-	uint32_t frame_length = read_u32(frame.header.data());
-	// Zero length frames are treated as pings and responded to immediately with an OK response
-	if (frame_length == 0) {
-		ok(client, "OK");
-		return true;
-	}
-	if (frame_length > MAX_FRAME_SIZE) {
-		std::cerr << "Invalid frame length: " << frame_length << ". Max: " << MAX_FRAME_SIZE << '\n';
-		return false;
-	}
-	total_length += sizeof(uint32_t);
+		uint32_t frame_length = read_u32(frame.header.data());
+		// Zero length frames are treated as pings and responded to immediately with an OK response
+		if (frame_length == 0) {
+			ok(client, "OK");
+			return false;
+		}
+		
+		if (frame_length > MAX_FRAME_SIZE) {
+			std::cerr << "Invalid frame length: " << frame_length << ". Max: " << MAX_FRAME_SIZE << '\n';
+			return false;
+		}
+		total_length += sizeof(uint32_t);
 
-	if (!recv_exact(client, reinterpret_cast<char*> (&frame.operation), 1)) {
-		std::cerr << "Failed to determine operation\n";
-		return false;
-	}
-	total_length += sizeof(frame.operation);
+		if (!recv_exact(client, reinterpret_cast<char*> (&frame.operation), 1)) {
+			std::cerr << "Failed to determine operation\n";
+			return false;
+		}
+		total_length += sizeof(frame.operation);
 
-	if (!recv_exact(client, reinterpret_cast<char*> (&frame.namespace_length), 1)) {
-		std::cerr << "Failed to get length of namespace\n";
-		return false;
-	}
-	total_length += sizeof(frame.namespace_length);
+		if (!recv_exact(client, reinterpret_cast<char*> (&frame.namespace_length), 1)) {
+			std::cerr << "Failed to get length of namespace\n";
+			return false;
+		}
+		total_length += sizeof(frame.namespace_length);
 
-	if (!recv_exact(client, reinterpret_cast<char*> (&frame.key_length), 2)) {
-		std::cerr << "Failed to get length of key\n";
-		return false;
-	}
-	total_length += sizeof(frame.key_length);
+		if (!recv_exact(client, reinterpret_cast<char*> (&frame.key_length), 2)) {
+			std::cerr << "Failed to get length of key\n";
+			return false;
+		}
+		total_length += sizeof(frame.key_length);
 
-	recv_exact(client, reinterpret_cast<char*> (&frame.value_length), 2);
-	total_length += sizeof(frame.value_length);
+		recv_exact(client, reinterpret_cast<char*> (&frame.value_length), 2);
+		total_length += sizeof(frame.value_length);
 
-	frame._namespace = std::vector<uint8_t>(frame.namespace_length);
-	if (!recv_exact(client, reinterpret_cast<char*> (frame._namespace.data()), frame._namespace.size())) {
-		std::cerr << "Failed to get namespace\n";
-		return false;
-	}
-	total_length += static_cast<uint32_t> (frame._namespace.size());
+		frame._namespace = std::vector<uint8_t>(frame.namespace_length);
+		if (!recv_exact(client, reinterpret_cast<char*> (frame._namespace.data()), frame._namespace.size())) {
+			std::cerr << "Failed to get namespace\n";
+			return false;
+		}
+		total_length += static_cast<uint32_t> (frame._namespace.size());
 
-	uint32_t key_length = static_cast<uint32_t> (read_u16(frame.key_length.data()));
-	frame.key = std::vector<uint8_t>(key_length);
-	if (!recv_exact(client, reinterpret_cast<char*> (frame.key.data()), frame.key.size())) {
-		std::cerr << "Failed to get key\n";
-		return false;
-	}
-	total_length += static_cast<uint32_t> (frame.key.size());
+		uint32_t key_length = static_cast<uint32_t> (read_u16(frame.key_length.data()));
+		frame.key = std::vector<uint8_t>(key_length);
+		if (!recv_exact(client, reinterpret_cast<char*> (frame.key.data()), frame.key.size())) {
+			std::cerr << "Failed to get key\n";
+			return false;
+		}
+		total_length += static_cast<uint32_t> (frame.key.size());
 
-	uint32_t value_length = static_cast<uint32_t> (read_u16(frame.value_length.data()));
-	if (value_length > 0) {
-		frame.value = std::vector<uint8_t>(value_length);
-		recv_exact(client, reinterpret_cast<char*> (frame.value.data()), frame.value.size());
-		total_length += static_cast<uint32_t> (frame.value.size());
-	}
+		uint32_t value_length = static_cast<uint32_t> (read_u16(frame.value_length.data()));
+		if (value_length > 0) {
+			frame.value = std::vector<uint8_t>(value_length);
+			recv_exact(client, reinterpret_cast<char*> (frame.value.data()), frame.value.size());
+			total_length += static_cast<uint32_t> (frame.value.size());
+		}
 
-	// CRC footer length needs to be taken into account to ensure size calculation matches
-	// before sending a response back. TODO: add CRC validation check via zlib call
-	total_length += sizeof(frame.footer);
-	if (frame_length == total_length) {
-		std::optional<std::string> result = process(frame.operation,
-			std::string(reinterpret_cast<const char*>(frame._namespace.data()), frame._namespace.size()),
-			std::string(reinterpret_cast<const char*>(frame.key.data()), frame.key.size()),
-			std::string(reinterpret_cast<const char*>(frame.value.data()), frame.value.size()));
-		if (result.has_value()) {
-			ok(client, result.value());
+		// Read the footer for CRC check. Footer is 4 bytes long and is used for CRC validation
+		// TODO: implement CRC check for the frame to ensure data integrity
+		if (!recv_exact(client, reinterpret_cast<char*> (frame.footer.data()), frame.footer.size())) {
+			std::cerr << "Failed to get footer\n";
+			return false;
+		}
+		total_length += static_cast<uint32_t> (frame.footer.size());
+		
+		if (frame_length == total_length) {
+			std::optional<std::string> result = process(frame.operation,
+				std::string(reinterpret_cast<char*>(frame._namespace.data()), frame._namespace.size()),
+				std::string(reinterpret_cast<char*>(frame.key.data()), frame.key.size()),
+				std::string(reinterpret_cast<char*>(frame.value.data()), frame.value.size()));
+			if (result.has_value()) {
+				ok(client, result.value());
+			}
+			else {
+				ok(client, "");
+			}
 		}
 		else {
-			ok(client, "OK");
+			std::cout << "Error in frame processing\n";
+			error(client, "Error");
 		}
 	}
-	else {
-		std::cout << "Error in frame processing\n";
-		error(client, "Error");
-	}
-
-	return true;
 }
 
 int main() {
@@ -241,7 +251,7 @@ int main() {
 		return 1;
 	}
 
-	std::cerr << "Listening on address = " << "127.0.0.1"
+	std::cerr << "Listening on address = " << HOST
 		<< ", port=" << PORT << '\n';
 #else
 	const char* path = "/tmp/binaryipc.sock";
@@ -274,24 +284,17 @@ int main() {
 	std::cerr << "Listening on " << path << '\n';
 #endif
 
-	Socket client;
 	while (true) {
-		client = accept(listener, nullptr, nullptr);
+		auto client = accept(listener, nullptr, nullptr);
 		if (client == INVALID_SOCKET_VALUE) {
-			std::cerr << "accept failed\n";
-			close_socket(listener);
-#ifdef _WIN32
-			WSACleanup();
-#else
-			std::remove(path);
-#endif
-			return 1;
+			std::cerr << "Failed to accept connection from client\n";
 		}
-
-		bool ok = handle_client(client);
+		else {
+			handle_client(client);
+			std::cout << "Closing client connection\n";
+		}
 	}
 
-	close_socket(client);
 	close_socket(listener);
 
 #ifdef _WIN32
