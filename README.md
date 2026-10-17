@@ -1,7 +1,7 @@
 # kvstore
 C++ based key-value store based on custom binary protocol using a Python client.
 
-<img width="983" height="580" alt="image" src="https://github.com/user-attachments/assets/d9c4dea4-a0c7-4f82-952e-8c06933e23be" />
+<img width="987" height="545" alt="image" src="https://github.com/user-attachments/assets/ccf6e610-25fa-4cca-a5ad-e90588b554d6" />
 
 ### List of TODO
 1. Add logger
