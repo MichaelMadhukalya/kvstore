@@ -7,4 +7,10 @@ C++ based key-value store based on custom binary protocol using a Python client.
 1. Add logger
 2. Add CRC checking of footer based on zlib CRC check
 3. Add support for asynchronous processing of multiple clients
-4. Add AOF (append only file) support for persistence across multiple starts
+4. Add AOF (append only file)
+5. TLS for client and server communication
+6. CMake upgrade
+7. History support for client
+8. Code cleanups and refactoring
+9. KVStore DB
+10. Snapshots
