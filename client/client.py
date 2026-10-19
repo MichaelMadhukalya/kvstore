@@ -64,8 +64,8 @@ def recv_frame(sock: socket.socket) -> tuple:
     return recv_exact(sock, 1), recv_exact(sock, total_length - 1)
 
 def send_frame(sock: socket.socket, frame: bytes) -> tuple:
-    socket.sendall(frame)
-    status_code, response_text = recv_frame(socket)
+    sock.sendall(frame)
+    status_code, response_text = recv_frame(sock)
     status_code = int.from_bytes(status_code, byteorder="big", signed=False)
     response_text = response_text.decode("utf-8")
     return status_code, response_text
