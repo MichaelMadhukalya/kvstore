@@ -22,3 +22,6 @@ endif()
 if(WIN32)
     target_link_libraries(kvstore PRIVATE ws2_32)
 endif()
+
+find_package(spdlog CONFIG REQUIRED)
+target_link_libraries(kvstore PRIVATE spdlog::spdlog)
