@@ -4,7 +4,9 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include "kvstore.h"
+
+#include "util/kvstore.h"
+#include "util/logger.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -39,6 +41,10 @@ void close_socket(Socket s) {
 
 // KVStore instance to handle key-value operations
 KVStore kvstore;
+
+// Logging utility to log messages and errors
+using namespace util;
+auto logger = util::get_logger();
 
 static bool send_all(Socket s, char* data, size_t size) {
 	size_t sent = 0;
@@ -107,10 +113,7 @@ static bool ok(Socket s, const std::string& message) {
 
 static std::optional<std::string> process(uint8_t operation, const std::string& ns,
 	const std::string& key, const std::string& value) {
-	std::cout << "Processing operation: " << static_cast<int>(operation)
-		<< ", Namespace: " << ns
-		<< ", Key: " << key
-		<< ", Value: " << value << '\n';
+	logger->info("Processing operation: {}, Namespace: {}, Key: {}, Value: {}", static_cast<int>(operation), ns, key, value);
 	std::optional<std::string> result;
 	switch (operation) {
 	case 0x00: // NAMESPACE
@@ -135,7 +138,7 @@ static bool handle_client(Socket client) {
 		Frame frame{};
 		uint32_t total_length = 0;
 		if (!recv_exact(client, reinterpret_cast<char*> (frame.header.data()), frame.header.size())) {
-			std::cerr << "Bad header received\n";
+			logger->error("Bad header received");
 			return false;
 		}
 
@@ -147,25 +150,25 @@ static bool handle_client(Socket client) {
 		}
 		
 		if (frame_length > MAX_FRAME_SIZE) {
-			std::cerr << "Invalid frame length: " << frame_length << ". Max: " << MAX_FRAME_SIZE << '\n';
+			logger->error("Invalid frame length: {}. Max: {}", frame_length, MAX_FRAME_SIZE);
 			return false;
 		}
 		total_length += sizeof(uint32_t);
 
 		if (!recv_exact(client, reinterpret_cast<char*> (&frame.operation), 1)) {
-			std::cerr << "Failed to determine operation\n";
+			logger->error("Failed to determine operation");
 			return false;
 		}
 		total_length += sizeof(frame.operation);
 
 		if (!recv_exact(client, reinterpret_cast<char*> (&frame.namespace_length), 1)) {
-			std::cerr << "Failed to get length of namespace\n";
+			logger->error("Failed to get length of namespace");
 			return false;
 		}
 		total_length += sizeof(frame.namespace_length);
 
 		if (!recv_exact(client, reinterpret_cast<char*> (&frame.key_length), 2)) {
-			std::cerr << "Failed to get length of key\n";
+			logger->error("Failed to get length of key");
 			return false;
 		}
 		total_length += sizeof(frame.key_length);
@@ -175,7 +178,7 @@ static bool handle_client(Socket client) {
 
 		frame._namespace = std::vector<uint8_t>(frame.namespace_length);
 		if (!recv_exact(client, reinterpret_cast<char*> (frame._namespace.data()), frame._namespace.size())) {
-			std::cerr << "Failed to get namespace\n";
+			logger->error("Failed to get namespace");
 			return false;
 		}
 		total_length += static_cast<uint32_t> (frame._namespace.size());
@@ -183,7 +186,7 @@ static bool handle_client(Socket client) {
 		uint32_t key_length = static_cast<uint32_t> (read_u16(frame.key_length.data()));
 		frame.key = std::vector<uint8_t>(key_length);
 		if (!recv_exact(client, reinterpret_cast<char*> (frame.key.data()), frame.key.size())) {
-			std::cerr << "Failed to get key\n";
+			logger->error("Failed to get key");
 			return false;
 		}
 		total_length += static_cast<uint32_t> (frame.key.size());
@@ -198,7 +201,7 @@ static bool handle_client(Socket client) {
 		// Read the footer for CRC check. Footer is 4 bytes long and is used for CRC validation
 		// TODO: implement CRC check for the frame to ensure data integrity
 		if (!recv_exact(client, reinterpret_cast<char*> (frame.footer.data()), frame.footer.size())) {
-			std::cerr << "Failed to get footer\n";
+			logger->error("Failed to get footer");
 			return false;
 		}
 		total_length += static_cast<uint32_t> (frame.footer.size());
@@ -216,7 +219,7 @@ static bool handle_client(Socket client) {
 			}
 		}
 		else {
-			std::cout << "Error in frame processing\n";
+			logger->error("Error in frame processing");
 			error(client, "Error");
 		}
 	}
@@ -242,10 +245,10 @@ int main() {
 	address.sin_port = htons(PORT);
 	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-	if (bind(listener, reinterpret_cast<sockaddr*>(&address),
+	if (::bind(listener, reinterpret_cast<sockaddr*>(&address),
 		sizeof(address)) == SOCKET_ERROR ||
 		listen(listener, 1) == SOCKET_ERROR) {
-		std::cerr << "bind/listen failed: " << WSAGetLastError() << '\n';
+		logger->error("bind/listen failed: {}", WSAGetLastError());
 		close_socket(listener);
 		WSACleanup();
 		return 1;
@@ -287,11 +290,11 @@ int main() {
 	while (true) {
 		auto client = accept(listener, nullptr, nullptr);
 		if (client == INVALID_SOCKET_VALUE) {
-			std::cerr << "Failed to accept connection from client\n";
+			logger->error("Failed to accept connection from client");
 		}
 		else {
 			handle_client(client);
-			std::cout << "Closing client connection\n";
+			logger->info("Closing client connection");
 		}
 	}
 
