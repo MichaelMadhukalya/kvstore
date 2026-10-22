@@ -1,8 +1,9 @@
 #pragma once
 
-#include <memory>
 #include "spdlog/spdlog.h"
+#include <memory>
 
-namespace util {
-    std::shared_ptr<spdlog::logger> get_logger();
+namespace util
+{
+std::shared_ptr<spdlog::logger> get_logger();
 }
