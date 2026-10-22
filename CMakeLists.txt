@@ -12,7 +12,30 @@ endif()
 project ("kvstore")
 
 # Add source to this project's executable.
-add_executable (kvstore "kvstore.cpp" "kvstore.h")
+add_executable (kvstore "kvstore.cpp" "logger.cpp")
+
+# Add the include directory in target
+target_include_directories(kvstore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+include(FetchContent)
+
+# 1. Pull a modern, fixed version of fmt
+FetchContent_Declare(
+    fmt
+    GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+    GIT_TAG        10.2.1 # or newer
+)
+FetchContent_MakeAvailable(fmt)
+
+# 2. Tell spdlog to use external fmt and pull spdlog
+set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG        v1.14.1 # or newer version that supports modern MSVC
+)
+FetchContent_MakeAvailable(spdlog)
 
 if (CMAKE_VERSION VERSION_GREATER 3.12)
   set_property(TARGET kvstore PROPERTY CXX_STANDARD 20)
