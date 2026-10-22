@@ -229,13 +229,13 @@ int main() {
 #ifdef _WIN32
 	WSADATA wsa{};
 	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-		std::cerr << "WSAStartup failed\n";
+		logger->error("WSAStartup failed");
 		return 1;
 	}
 
 	Socket listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (listener == INVALID_SOCKET_VALUE) {
-		std::cerr << "socket() failed\n";
+		logger->error("socket() failed");
 		WSACleanup();
 		return 1;
 	}
@@ -254,7 +254,7 @@ int main() {
 		return 1;
 	}
 
-	std::cerr << "Listening on address = " << HOST
+	std::cout << "Listening on address = " << HOST
 		<< ", port=" << PORT << '\n';
 #else
 	const char* path = "/tmp/binaryipc.sock";
@@ -262,14 +262,14 @@ int main() {
 
 	Socket listener = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (listener == INVALID_SOCKET_VALUE) {
-		std::perror("socket");
+		logger->error("socket() failed");
 		return 1;
 	}
 
 	sockaddr_un address{};
 	address.sun_family = AF_UNIX;
 	if (std::strlen(path) >= sizeof(address.sun_path)) {
-		std::cerr << "Unix socket path too long\n";
+		logger->error("Unix socket path too long");
 		close_socket(listener);
 		return 1;
 	}
@@ -278,7 +278,7 @@ int main() {
 	if (bind(listener, reinterpret_cast<sockaddr*>(&address),
 		sizeof(address)) < 0 ||
 		listen(listener, 1) < 0) {
-		std::perror("bind/listen");
+		logger->error("bind/listen failed");
 		close_socket(listener);
 		std::remove(path);
 		return 1;
