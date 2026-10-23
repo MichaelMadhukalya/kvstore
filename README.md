@@ -17,3 +17,4 @@ C++ based key-value store based on custom binary protocol using a Python client.
 12. TTL
 13. Web view
 14. Support for default namespace
+15. Add big endian / little endian bit to protocol frame
