@@ -37,6 +37,15 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(spdlog)
 
+# 3. Pull zlib
+FetchContent_Declare(
+    zlib
+    GIT_REPOSITORY https://github.com/madler/zlib.git
+    GIT_TAG v1.3.1
+)
+
+FetchContent_MakeAvailable(zlib)
+
 if (CMAKE_VERSION VERSION_GREATER 3.12)
   set_property(TARGET kvstore PROPERTY CXX_STANDARD 20)
 endif()
@@ -48,3 +57,6 @@ endif()
 
 find_package(spdlog CONFIG REQUIRED)
 target_link_libraries(kvstore PRIVATE spdlog::spdlog)
+
+find_package(ZLIB CONFIG REQUIRED)
+target_link_libraries(kvstore PRIVATE ZLIB::ZLIB)
