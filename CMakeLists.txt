@@ -23,7 +23,7 @@ include(FetchContent)
 FetchContent_Declare(
     fmt
     GIT_REPOSITORY https://github.com/fmtlib/fmt.git
-    GIT_TAG        10.2.1 # or newer
+    GIT_TAG        10.2.1
 )
 FetchContent_MakeAvailable(fmt)
 
@@ -33,9 +33,18 @@ set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "" FORCE)
 FetchContent_Declare(
     spdlog
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
-    GIT_TAG        v1.14.1 # or newer version that supports modern MSVC
+    GIT_TAG        v1.14.1
 )
 FetchContent_MakeAvailable(spdlog)
+
+# 3. Pull zlib
+FetchContent_Declare(
+    zlib
+    GIT_REPOSITORY https://github.com/madler/zlib.git
+    GIT_TAG v1.3.1
+)
+
+FetchContent_MakeAvailable(zlib)
 
 if (CMAKE_VERSION VERSION_GREATER 3.12)
   set_property(TARGET kvstore PROPERTY CXX_STANDARD 20)
@@ -46,5 +55,8 @@ if(WIN32)
     target_link_libraries(kvstore PRIVATE ws2_32)
 endif()
 
-find_package(spdlog CONFIG REQUIRED)
+find_package(spdlog REQUIRED)
 target_link_libraries(kvstore PRIVATE spdlog::spdlog)
+
+find_package(ZLIB REQUIRED)
+target_link_libraries(kvstore PRIVATE ZLIB::ZLIB)

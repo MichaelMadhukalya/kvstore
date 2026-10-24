@@ -8,6 +8,8 @@
 #include "util/kvstore.h"
 #include "util/logger.h"
 
+#include <zlib.h>
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -150,6 +152,29 @@ static std::optional<std::string> process(uint8_t operation, const std::string& 
     return result.has_value() ? result : std::nullopt;
 }
 
+// CRC32 check function to validate the integrity of the received frame
+static bool crc32_check(const Frame& frame, int length)
+{
+    std::vector<uint8_t> data;
+    data.reserve(length);
+
+    data.insert(data.end(), frame.header.begin(), frame.header.end());
+    data.insert(data.end(), frame.operation);
+    data.insert(data.end(), frame.namespace_length);
+    data.insert(data.end(), frame.key_length.begin(), frame.key_length.end());
+    data.insert(data.end(), frame.value_length.begin(), frame.value_length.end());
+    data.insert(data.end(), frame._namespace.begin(), frame._namespace.end());
+    data.insert(data.end(), frame.key.begin(), frame.key.end());
+    data.insert(data.end(), frame.value.begin(), frame.value.end());
+
+    uLong checksum =
+        crc32(0L, reinterpret_cast<const Bytef*>(data.data()), static_cast<uInt>(data.size()));
+    logger->info("Calculated CRC32: {:08X}, Received CRC32: {:08X}", checksum,
+                 read_u32(frame.footer.data()));
+
+    return (static_cast<uint32_t>(checksum)) == read_u32(frame.footer.data());
+}
+
 static bool handle_client(Socket client)
 {
     while (true)
@@ -228,13 +253,18 @@ static bool handle_client(Socket client)
         }
 
         // Read the footer for CRC check. Footer is 4 bytes long and is used for CRC validation
-        // TODO: implement CRC check for the frame to ensure data integrity
         if (!recv_exact(client, reinterpret_cast<char*>(frame.footer.data()), frame.footer.size()))
         {
             logger->error("Failed to get footer");
             return false;
         }
         total_length += static_cast<uint32_t>(frame.footer.size());
+        if (!crc32_check(frame, total_length - 4))
+        {
+            logger->error("crc32 check failed failed for frame");
+            error(client, "crc32 check failed. Please check footer");
+            return false;
+        }
 
         if (frame_length == total_length)
         {
