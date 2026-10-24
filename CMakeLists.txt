@@ -55,8 +55,8 @@ if(WIN32)
     target_link_libraries(kvstore PRIVATE ws2_32)
 endif()
 
-find_package(spdlog CONFIG REQUIRED)
+find_package(spdlog REQUIRED)
 target_link_libraries(kvstore PRIVATE spdlog::spdlog)
 
-find_package(ZLIB CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
 target_link_libraries(kvstore PRIVATE ZLIB::ZLIB)
