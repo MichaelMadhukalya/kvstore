@@ -5,7 +5,7 @@ C++ based key-value store based on custom binary protocol using a Python client.
 
 ### List of TODO
 1. ~~Add logger~~
-2. Add CRC checking of footer based on zlib CRC check
+2. ~~Add CRC checking of footer based on zlib CRC check~~
 3. Add support for asynchronous processing of multiple clients
 4. Add WAL (write ahead log) support
 5. TLS for client and server communication
