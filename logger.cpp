@@ -28,16 +28,19 @@ std::shared_ptr<spdlog::logger> get_logger()
         try
         {
             // Ensure the 'logs' directory exists inside /tmp/kvstore
-            fs::path log_dir_path = fs::temp_directory_path() / "kvstore" / "logs";
+            fs::path log_dir_path =
+                fs::temp_directory_path() / "kvstore" / "logs";
             if (!fs::exists(log_dir_path))
             {
                 fs::create_directories(log_dir_path);
             }
 
-            // Write to rotating file sink with a max size and a max number of rotated files
+            // Write to rotating file sink with a max size and a max number of
+            // rotated files
             fs::path log_file_path = log_dir_path / "kvstore.log";
-            auto rotating_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-                log_file_path.string(), MAX_LOG_FILE_SIZE, MAX_LOG_FILES);
+            auto rotating_sink =
+                std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+                    log_file_path.string(), MAX_LOG_FILE_SIZE, MAX_LOG_FILES);
 
             // Initialize the thread pool for asynchronous logging
             spdlog::init_thread_pool(10000, 1);
@@ -55,7 +58,8 @@ std::shared_ptr<spdlog::logger> get_logger()
         }
         catch (const std::exception& ex)
         {
-            std::cout << "Log initialization failed: " << ex.what() << std::endl;
+            std::cout << "Log initialization failed: " << ex.what()
+                      << std::endl;
         }
         return nullptr;
     }

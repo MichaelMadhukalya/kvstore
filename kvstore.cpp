@@ -86,7 +86,8 @@ static bool recv_exact(Socket s, char* data, size_t size)
 
 static uint32_t read_u32(const uint8_t* p)
 {
-    return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+    return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) |
+           (uint32_t(p[2]) << 8) | uint32_t(p[3]);
 }
 
 static uint16_t read_u16(const uint8_t* p)
@@ -102,7 +103,8 @@ static void append_u32(std::vector<uint8_t>& out, uint32_t v)
     out.push_back(static_cast<uint8_t>(v));
 }
 
-static bool send_frame(Socket s, uint8_t type, const std::vector<uint8_t>& payload)
+static bool send_frame(Socket s, uint8_t type,
+                       const std::vector<uint8_t>& payload)
 {
     uint32_t length = static_cast<uint32_t>(payload.size() + 1);
     std::vector<uint8_t> frame;
@@ -127,8 +129,10 @@ static bool ok(Socket s, const std::string& message)
     return send_frame(s, OK, payload);
 }
 
-static std::optional<std::string> process(uint8_t operation, const std::string& ns,
-                                          const std::string& key, const std::string& value)
+static std::optional<std::string> process(uint8_t operation,
+                                          const std::string& ns,
+                                          const std::string& key,
+                                          const std::string& value)
 {
     logger->info("Processing operation: {}, Namespace: {}, Key: {}, Value: {}",
                  static_cast<int>(operation), ns, key, value);
@@ -162,13 +166,14 @@ static bool crc32_check(const Frame& frame, int length)
     data.insert(data.end(), frame.operation);
     data.insert(data.end(), frame.namespace_length);
     data.insert(data.end(), frame.key_length.begin(), frame.key_length.end());
-    data.insert(data.end(), frame.value_length.begin(), frame.value_length.end());
+    data.insert(data.end(), frame.value_length.begin(),
+                frame.value_length.end());
     data.insert(data.end(), frame._namespace.begin(), frame._namespace.end());
     data.insert(data.end(), frame.key.begin(), frame.key.end());
     data.insert(data.end(), frame.value.begin(), frame.value.end());
 
-    uLong checksum =
-        crc32(0L, reinterpret_cast<const Bytef*>(data.data()), static_cast<uInt>(data.size()));
+    uLong checksum = crc32(0L, reinterpret_cast<const Bytef*>(data.data()),
+                           static_cast<uInt>(data.size()));
     logger->info("Calculated CRC32: {:08X}, Received CRC32: {:08X}", checksum,
                  read_u32(frame.footer.data()));
 
@@ -181,14 +186,16 @@ static bool handle_client(Socket client)
     {
         Frame frame{};
         uint32_t total_length = 0;
-        if (!recv_exact(client, reinterpret_cast<char*>(frame.header.data()), frame.header.size()))
+        if (!recv_exact(client, reinterpret_cast<char*>(frame.header.data()),
+                        frame.header.size()))
         {
             logger->error("Bad header received");
             return false;
         }
 
         uint32_t frame_length = read_u32(frame.header.data());
-        // Zero length frames are treated as pings and responded to immediately with an OK response
+        // Zero length frames are treated as pings and responded to immediately
+        // with an OK response
         if (frame_length == 0)
         {
             ok(client, "OK");
@@ -197,7 +204,8 @@ static bool handle_client(Socket client)
 
         if (frame_length > MAX_FRAME_SIZE)
         {
-            logger->error("Invalid frame length: {}. Max: {}", frame_length, MAX_FRAME_SIZE);
+            logger->error("Invalid frame length: {}. Max: {}", frame_length,
+                          MAX_FRAME_SIZE);
             return false;
         }
         total_length += sizeof(uint32_t);
@@ -209,7 +217,8 @@ static bool handle_client(Socket client)
         }
         total_length += sizeof(frame.operation);
 
-        if (!recv_exact(client, reinterpret_cast<char*>(&frame.namespace_length), 1))
+        if (!recv_exact(client,
+                        reinterpret_cast<char*>(&frame.namespace_length), 1))
         {
             logger->error("Failed to get length of namespace");
             return false;
@@ -227,7 +236,8 @@ static bool handle_client(Socket client)
         total_length += sizeof(frame.value_length);
 
         frame._namespace = std::vector<uint8_t>(frame.namespace_length);
-        if (!recv_exact(client, reinterpret_cast<char*>(frame._namespace.data()),
+        if (!recv_exact(client,
+                        reinterpret_cast<char*>(frame._namespace.data()),
                         frame._namespace.size()))
         {
             logger->error("Failed to get namespace");
@@ -235,25 +245,31 @@ static bool handle_client(Socket client)
         }
         total_length += static_cast<uint32_t>(frame._namespace.size());
 
-        uint32_t key_length = static_cast<uint32_t>(read_u16(frame.key_length.data()));
+        uint32_t key_length =
+            static_cast<uint32_t>(read_u16(frame.key_length.data()));
         frame.key = std::vector<uint8_t>(key_length);
-        if (!recv_exact(client, reinterpret_cast<char*>(frame.key.data()), frame.key.size()))
+        if (!recv_exact(client, reinterpret_cast<char*>(frame.key.data()),
+                        frame.key.size()))
         {
             logger->error("Failed to get key");
             return false;
         }
         total_length += static_cast<uint32_t>(frame.key.size());
 
-        uint32_t value_length = static_cast<uint32_t>(read_u16(frame.value_length.data()));
+        uint32_t value_length =
+            static_cast<uint32_t>(read_u16(frame.value_length.data()));
         if (value_length > 0)
         {
             frame.value = std::vector<uint8_t>(value_length);
-            recv_exact(client, reinterpret_cast<char*>(frame.value.data()), frame.value.size());
+            recv_exact(client, reinterpret_cast<char*>(frame.value.data()),
+                       frame.value.size());
             total_length += static_cast<uint32_t>(frame.value.size());
         }
 
-        // Read the footer for CRC check. Footer is 4 bytes long and is used for CRC validation
-        if (!recv_exact(client, reinterpret_cast<char*>(frame.footer.data()), frame.footer.size()))
+        // Read the footer for CRC check. Footer is 4 bytes long and is used for
+        // CRC validation
+        if (!recv_exact(client, reinterpret_cast<char*>(frame.footer.data()),
+                        frame.footer.size()))
         {
             logger->error("Failed to get footer");
             return false;
@@ -272,8 +288,10 @@ static bool handle_client(Socket client)
                 frame.operation,
                 std::string(reinterpret_cast<char*>(frame._namespace.data()),
                             frame._namespace.size()),
-                std::string(reinterpret_cast<char*>(frame.key.data()), frame.key.size()),
-                std::string(reinterpret_cast<char*>(frame.value.data()), frame.value.size()));
+                std::string(reinterpret_cast<char*>(frame.key.data()),
+                            frame.key.size()),
+                std::string(reinterpret_cast<char*>(frame.value.data()),
+                            frame.value.size()));
             if (result.has_value())
             {
                 ok(client, result.value());
@@ -314,7 +332,8 @@ int main()
     address.sin_port = htons(PORT);
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-    if (::bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == SOCKET_ERROR ||
+    if (::bind(listener, reinterpret_cast<sockaddr*>(&address),
+               sizeof(address)) == SOCKET_ERROR ||
         listen(listener, 1) == SOCKET_ERROR)
     {
         logger->error("bind/listen failed: {}", WSAGetLastError());
@@ -345,7 +364,8 @@ int main()
     }
     std::strcpy(address.sun_path, path);
 
-    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0 ||
+    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) <
+            0 ||
         listen(listener, 1) < 0)
     {
         logger->error("bind/listen failed");

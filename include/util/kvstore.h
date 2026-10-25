@@ -24,8 +24,9 @@ constexpr uint16_t MAX_PAYLOAD_SIZE = 65536;
 struct Frame
 {
     std::array<uint8_t, 4> header{}; // length of the frame
-    uint8_t operation;        // operation: NAMESPACE(0x00), GET(0x01), SET(0x02), DELETE(0x03)
-    uint8_t namespace_length; // length of namespace
+    uint8_t operation; // operation: NAMESPACE(0x00), GET(0x01), SET(0x02),
+                       // DELETE(0x03)
+    uint8_t namespace_length;              // length of namespace
     std::array<uint8_t, 2> key_length{};   // length of the frame
     std::array<uint8_t, 2> value_length{}; // length of the frame
     std::vector<uint8_t> _namespace;       // namespace
@@ -44,22 +45,26 @@ class KVStore
     KVStore() = default;
     ~KVStore() = default;
 
-    bool set(const std::string& ns, const std::string& key, const std::string& value);
-    std::optional<std::string> get(const std::string& ns, const std::string& key);
+    bool set(const std::string& ns, const std::string& key,
+             const std::string& value);
+    std::optional<std::string> get(const std::string& ns,
+                                   const std::string& key);
     bool del(const std::string& ns, const std::string& key);
 
   private:
     std::unordered_map<Key, Value> storage;
 };
 
-bool KVStore::set(const std::string& ns, const std::string& key, const std::string& value)
+bool KVStore::set(const std::string& ns, const std::string& key,
+                  const std::string& value)
 {
     std::string namespaced_key = ns + ":" + key;
     storage[namespaced_key] = value;
     return true;
 }
 
-std::optional<std::string> KVStore::get(const std::string& ns, const std::string& key)
+std::optional<std::string> KVStore::get(const std::string& ns,
+                                        const std::string& key)
 {
     std::string namespaced_key = ns + ":" + key;
     auto it = storage.find(namespaced_key);
