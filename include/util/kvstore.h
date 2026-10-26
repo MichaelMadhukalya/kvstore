@@ -9,16 +9,19 @@
 #include <unordered_map>
 #include <vector>
 
-constexpr uint8_t OK = 0x00;
-constexpr uint8_t LENGTH_ERROR = 0x01;
+// Status codes for responses sent to the client
+const uint8_t OK = 0x00;
+const uint8_t FRAME_ERROR = 0x01;
 
 // Host and port information
 const std::string HOST = "127.0.0.1";
-constexpr uint16_t PORT = 1753;
+const uint16_t PORT = 1753;
 
-constexpr uint32_t MAX_FRAME_SIZE = 4 + 1 + 1 + 2 + 2 + 256 + 65536 + 4;
-constexpr uint16_t MAX_NAMESPACE_SIZE = 255;
-constexpr uint16_t MAX_PAYLOAD_SIZE = 65536;
+// Maximum sizes for components of the frame such as namespace, key, and value
+const uint32_t MAX_FRAME_SIZE = 4 + 1 + 1 + 2 + 2 + 256 + 1024 + 4096 + 4;
+const uint8_t MAX_NAMESPACE_LENGTH = 256;
+const uint16_t MAX_KEY_PAYLOAD_SIZE = 1024;
+const uint16_t MAX_VALUE_PAYLOAD_SIZE = 4096;
 
 // Structure of a binary frame sent by the client
 struct Frame

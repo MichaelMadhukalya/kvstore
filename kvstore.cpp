@@ -120,7 +120,7 @@ static bool send_frame(Socket s, uint8_t type,
 static bool error(Socket s, const std::string& message)
 {
     std::vector<uint8_t> payload(message.begin(), message.end());
-    return send_frame(s, LENGTH_ERROR, payload);
+    return send_frame(s, FRAME_ERROR, payload);
 }
 
 static bool ok(Socket s, const std::string& message)
@@ -178,6 +178,29 @@ static bool crc32_check(const Frame& frame, int length)
                  read_u32(frame.footer.data()));
 
     return (static_cast<uint32_t>(checksum)) == read_u32(frame.footer.data());
+}
+
+static bool validate_payload(const Frame& frame)
+{
+    if (frame._namespace.size() != frame.namespace_length)
+    {
+        logger->error("Namespace length mismatch: expected {}, got {}",
+                      frame.namespace_length, frame._namespace.size());
+        return false;
+    }
+    if (frame.key.size() != read_u16(frame.key_length.data()))
+    {
+        logger->error("Key length mismatch: expected {}, got {}",
+                      read_u16(frame.key_length.data()), frame.key.size());
+        return false;
+    }
+    if (frame.value.size() != read_u16(frame.value_length.data()))
+    {
+        logger->error("Value length mismatch: expected {}, got {}",
+                      read_u16(frame.value_length.data()), frame.value.size());
+        return false;
+    }
+    return true;
 }
 
 static bool handle_client(Socket client)
@@ -264,6 +287,13 @@ static bool handle_client(Socket client)
             recv_exact(client, reinterpret_cast<char*>(frame.value.data()),
                        frame.value.size());
             total_length += static_cast<uint32_t>(frame.value.size());
+        }
+
+        // Validate payload against max allowed for namespace, key, and value
+        if (!validate_payload(frame))
+        {
+            error(client, "Frame payload validation failed");
+            continue;
         }
 
         // Read the footer for CRC check. Footer is 4 bytes long and is used for
