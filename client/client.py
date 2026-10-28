@@ -3,24 +3,32 @@ import struct
 import zlib
 from enum import IntEnum
 
+ENDIAN = struct.Struct(">B")
 HEADER = struct.Struct(">I")
 METADATA = struct.Struct(">BBHH")
 CRC = struct.Struct(">I")
 
-MAX_FRAME_SIZE = 4 + 1 + 1 + 2 + 2 + 256 + 65536 + 4
-MAX_NAMESPACE_SIZE = 255
+# Define maximum sizes for the frame
+MAX_FRAME_SIZE = 1 + 4 + 1 + 1 + 2 + 2 + 1024 + 4096 + 4
+MAX_NAMESPACE_SIZE = 256
 
 # Communication with server via UNIX domain socket on loopback interface
 HOST = "127.0.0.1"
 PORT = 1753
 
+# Define operations as an enumeration for clarity and type safety
 class Operation(IntEnum):
     NAMESPACE = 0
     GET = 1
     SET = 2
     DELETE = 3
 
-def encode_frame(op: Operation, namespace: str, key: str, value: str | None = None) -> bytes:
+# Define endianness types for encoding and decoding frames
+class EndianType(IntEnum):
+    BIG = 0
+    LITTLE = 1
+
+def encode_frame(op: Operation, namespace: str, key: str, value: str | None = None, endian: EndianType = EndianType.BIG) -> bytes:
     if not 0 <= len(namespace) <= MAX_NAMESPACE_SIZE:
         raise ValueError("Namespace can't be more than 256 bytes")
     if op == Operation.SET and value is None:
@@ -42,10 +50,10 @@ def encode_frame(op: Operation, namespace: str, key: str, value: str | None = No
         + value_bytes
     )
 
-    total_length = HEADER.size + len(body) + CRC.size
+    total_length = ENDIAN.size + HEADER.size + len(body) + CRC.size
     if total_length > MAX_FRAME_SIZE:
         raise ValueError("Frame exceeds maximum size")
-    prefix = HEADER.pack(total_length) + body
+    prefix = ENDIAN.pack(int(endian)) + HEADER.pack(total_length) + body
     checksum = zlib.crc32(prefix) & 0xFFFFFFFF
     return prefix + CRC.pack(checksum)
 
