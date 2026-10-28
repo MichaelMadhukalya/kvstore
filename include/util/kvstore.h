@@ -23,9 +23,18 @@ const uint8_t MAX_NAMESPACE_LENGTH = 256;
 const uint16_t MAX_KEY_PAYLOAD_SIZE = 1024;
 const uint16_t MAX_VALUE_PAYLOAD_SIZE = 4096;
 
+// Endianass types for interpreting the frame data
+enum Endian_Type
+{
+    BIG_ENDIAN = 0x00,
+    LITTLE_ENDIAN = 0x01
+};
+
 // Structure of a binary frame sent by the client
 struct Frame
 {
+    uint8_t endian; // endianness of the frame, 0x00 for big-endian, 0x01 for
+                    // little-endian. Anything else is treated as an error
     std::array<uint8_t, 4> header{}; // length of the frame
     uint8_t operation; // operation: NAMESPACE(0x00), GET(0x01), SET(0x02),
                        // DELETE(0x03)

@@ -84,23 +84,49 @@ static bool recv_exact(Socket s, char* data, size_t size)
     return true;
 }
 
-static uint32_t read_u32(const uint8_t* p)
+static uint32_t read_u32(const uint8_t* p, Endian_Type endian_type)
 {
-    return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) |
-           (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+    if (endian_type == Endian_Type::LITTLE_ENDIAN)
+    {
+        return (uint32_t(p[3]) << 24) | (uint32_t(p[2]) << 16) |
+               (uint32_t(p[1]) << 8) | uint32_t(p[0]);
+    }
+    else // BIG_ENDIAN
+    {
+        return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) |
+               (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+    }
 }
 
-static uint16_t read_u16(const uint8_t* p)
+static uint16_t read_u16(const uint8_t* p, Endian_Type endian_type)
 {
-    return (uint32_t(p[0]) << 8) | uint32_t(p[1]);
+    if (endian_type == Endian_Type::LITTLE_ENDIAN)
+    {
+        return (uint16_t(p[1]) << 8) | uint16_t(p[0]);
+    }
+    else // BIG_ENDIAN
+    {
+        return (uint16_t(p[0]) << 8) | uint16_t(p[1]);
+    }
 }
 
-static void append_u32(std::vector<uint8_t>& out, uint32_t v)
+static void append_u32(std::vector<uint8_t>& out, uint32_t v,
+                       Endian_Type endian_type)
 {
-    out.push_back(static_cast<uint8_t>(v >> 24));
-    out.push_back(static_cast<uint8_t>(v >> 16));
-    out.push_back(static_cast<uint8_t>(v >> 8));
-    out.push_back(static_cast<uint8_t>(v));
+    if (endian_type == Endian_Type::LITTLE_ENDIAN)
+    {
+        out.push_back(static_cast<uint8_t>(v));
+        out.push_back(static_cast<uint8_t>(v >> 8));
+        out.push_back(static_cast<uint8_t>(v >> 16));
+        out.push_back(static_cast<uint8_t>(v >> 24));
+    }
+    else // BIG_ENDIAN
+    {
+        out.push_back(static_cast<uint8_t>(v >> 24));
+        out.push_back(static_cast<uint8_t>(v >> 16));
+        out.push_back(static_cast<uint8_t>(v >> 8));
+        out.push_back(static_cast<uint8_t>(v));
+    }
 }
 
 static bool send_frame(Socket s, uint8_t type,
@@ -110,7 +136,7 @@ static bool send_frame(Socket s, uint8_t type,
     std::vector<uint8_t> frame;
     frame.reserve(4 + length);
 
-    append_u32(frame, length);
+    append_u32(frame, length, Endian_Type::LITTLE_ENDIAN);
     frame.push_back(type);
     frame.insert(frame.end(), payload.begin(), payload.end());
 
@@ -129,6 +155,8 @@ static bool ok(Socket s, const std::string& message)
     return send_frame(s, OK, payload);
 }
 
+// Process the operation based on the received frame and perform the
+// corresponding action on the KVStore instance. Returns an optional string
 static std::optional<std::string> process(uint8_t operation,
                                           const std::string& ns,
                                           const std::string& key,
@@ -157,7 +185,7 @@ static std::optional<std::string> process(uint8_t operation,
 }
 
 // CRC32 check function to validate the integrity of the received frame
-static bool crc32_check(const Frame& frame, int length)
+static bool crc32_check(const Frame& frame, int length, Endian_Type endian_type)
 {
     std::vector<uint8_t> data;
     data.reserve(length);
@@ -175,12 +203,14 @@ static bool crc32_check(const Frame& frame, int length)
     uLong checksum = crc32(0L, reinterpret_cast<const Bytef*>(data.data()),
                            static_cast<uInt>(data.size()));
     logger->info("Calculated CRC32: {:08X}, Received CRC32: {:08X}", checksum,
-                 read_u32(frame.footer.data()));
+                 read_u32(frame.footer.data(), endian_type));
 
-    return (static_cast<uint32_t>(checksum)) == read_u32(frame.footer.data());
+    return (static_cast<uint32_t>(checksum)) ==
+           read_u32(frame.footer.data(), endian_type);
 }
 
-static bool validate_payload(const Frame& frame)
+// Validate the payload lengths against the lengths specified in the frame
+static bool validate_payload(const Frame& frame, Endian_Type endian_type)
 {
     if (frame._namespace.size() != frame.namespace_length)
     {
@@ -188,19 +218,36 @@ static bool validate_payload(const Frame& frame)
                       frame.namespace_length, frame._namespace.size());
         return false;
     }
-    if (frame.key.size() != read_u16(frame.key_length.data()))
+    if (frame.key.size() != read_u16(frame.key_length.data(), endian_type))
     {
         logger->error("Key length mismatch: expected {}, got {}",
-                      read_u16(frame.key_length.data()), frame.key.size());
+                      read_u16(frame.key_length.data(), endian_type),
+                      frame.key.size());
         return false;
     }
-    if (frame.value.size() != read_u16(frame.value_length.data()))
+    if (frame.value.size() != read_u16(frame.value_length.data(), endian_type))
     {
         logger->error("Value length mismatch: expected {}, got {}",
-                      read_u16(frame.value_length.data()), frame.value.size());
+                      read_u16(frame.value_length.data(), endian_type),
+                      frame.value.size());
         return false;
     }
     return true;
+}
+
+// Validate the endianness value received in the frame
+static bool validate_endianness(uint8_t endian)
+{
+    switch (endian)
+    {
+    case Endian_Type::BIG_ENDIAN:
+    case Endian_Type::LITTLE_ENDIAN:
+        return true;
+    }
+    logger->error("Invalid endianness value: {:02X}. BIG_ENDIAN or "
+                  "LITTLE_ENDIAN expected.",
+                  endian);
+    return false;
 }
 
 static bool handle_client(Socket client)
@@ -209,16 +256,36 @@ static bool handle_client(Socket client)
     {
         Frame frame{};
         uint32_t total_length = 0;
+
+        if (!recv_exact(client, reinterpret_cast<char*>(&frame.endian), 1))
+        {
+            logger->error("Failed to determine endianness");
+            error(client, "Failed to determine endianness");
+            continue;
+        }
+
+        Endian_Type endian_type =
+            Endian_Type::BIG_ENDIAN; // Default to BIG_ENDIAN if not specified
+        if (!validate_endianness(frame.endian))
+        {
+            logger->error("Invalid endianness. BIG_ENDIAN expected.");
+        }
+        else
+        {
+            endian_type = static_cast<Endian_Type>(frame.endian);
+        }
+        total_length += sizeof(frame.endian);
+
         if (!recv_exact(client, reinterpret_cast<char*>(frame.header.data()),
                         frame.header.size()))
         {
             logger->error("Bad header received");
-            return false;
+            error(client, "Bad header received");
+            continue;
         }
 
-        uint32_t frame_length = read_u32(frame.header.data());
-        // Zero length frames are treated as pings and responded to immediately
-        // with an OK response
+        uint32_t frame_length = read_u32(frame.header.data(), endian_type);
+        // Zero length frames are treated as pings and responded with OK
         if (frame_length == 0)
         {
             ok(client, "OK");
@@ -229,14 +296,16 @@ static bool handle_client(Socket client)
         {
             logger->error("Invalid frame length: {}. Max: {}", frame_length,
                           MAX_FRAME_SIZE);
-            return false;
+            error(client, "Invalid frame length");
+            continue;
         }
         total_length += sizeof(uint32_t);
 
         if (!recv_exact(client, reinterpret_cast<char*>(&frame.operation), 1))
         {
             logger->error("Failed to determine operation");
-            return false;
+            error(client, "Failed to determine operation");
+            continue;
         }
         total_length += sizeof(frame.operation);
 
@@ -244,14 +313,16 @@ static bool handle_client(Socket client)
                         reinterpret_cast<char*>(&frame.namespace_length), 1))
         {
             logger->error("Failed to get length of namespace");
-            return false;
+            error(client, "Failed to get length of namespace");
+            continue;
         }
         total_length += sizeof(frame.namespace_length);
 
         if (!recv_exact(client, reinterpret_cast<char*>(&frame.key_length), 2))
         {
             logger->error("Failed to get length of key");
-            return false;
+            error(client, "Failed to get length of key");
+            continue;
         }
         total_length += sizeof(frame.key_length);
 
@@ -264,23 +335,25 @@ static bool handle_client(Socket client)
                         frame._namespace.size()))
         {
             logger->error("Failed to get namespace");
-            return false;
+            error(client, "Failed to get namespace");
+            continue;
         }
         total_length += static_cast<uint32_t>(frame._namespace.size());
 
-        uint32_t key_length =
-            static_cast<uint32_t>(read_u16(frame.key_length.data()));
+        uint32_t key_length = static_cast<uint32_t>(
+            read_u16(frame.key_length.data(), endian_type));
         frame.key = std::vector<uint8_t>(key_length);
         if (!recv_exact(client, reinterpret_cast<char*>(frame.key.data()),
                         frame.key.size()))
         {
             logger->error("Failed to get key");
-            return false;
+            error(client, "Failed to get key");
+            continue;
         }
         total_length += static_cast<uint32_t>(frame.key.size());
 
-        uint32_t value_length =
-            static_cast<uint32_t>(read_u16(frame.value_length.data()));
+        uint32_t value_length = static_cast<uint32_t>(
+            read_u16(frame.value_length.data(), endian_type));
         if (value_length > 0)
         {
             frame.value = std::vector<uint8_t>(value_length);
@@ -290,7 +363,7 @@ static bool handle_client(Socket client)
         }
 
         // Validate payload against max allowed for namespace, key, and value
-        if (!validate_payload(frame))
+        if (!validate_payload(frame, endian_type))
         {
             error(client, "Frame payload validation failed");
             continue;
@@ -302,10 +375,11 @@ static bool handle_client(Socket client)
                         frame.footer.size()))
         {
             logger->error("Failed to get footer");
-            return false;
+            error(client, "Failed to get footer");
+            continue;
         }
         total_length += static_cast<uint32_t>(frame.footer.size());
-        if (!crc32_check(frame, total_length - 4))
+        if (!crc32_check(frame, total_length - 4, endian_type))
         {
             logger->error("crc32 check failed failed for frame");
             error(client, "crc32 check failed. Please check footer");
