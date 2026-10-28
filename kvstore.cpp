@@ -50,6 +50,9 @@ KVStore kvstore;
 using namespace util;
 auto logger = util::get_logger();
 
+// Default endian type
+extern const Endian_Type DEFAULT_ENDIAN_TYPE;
+
 static bool send_all(Socket s, char* data, size_t size)
 {
     size_t sent = 0;
@@ -136,7 +139,7 @@ static bool send_frame(Socket s, uint8_t type,
     std::vector<uint8_t> frame;
     frame.reserve(4 + length);
 
-    append_u32(frame, length, Endian_Type::LITTLE_ENDIAN);
+    append_u32(frame, length, DEFAULT_ENDIAN_TYPE);
     frame.push_back(type);
     frame.insert(frame.end(), payload.begin(), payload.end());
 

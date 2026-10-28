@@ -30,6 +30,9 @@ enum Endian_Type
     LITTLE_ENDIAN = 0x01
 };
 
+// Default endian type
+const Endian_Type DEFAULT_ENDIAN_TYPE = BIG_ENDIAN;
+
 // Structure of a binary frame sent by the client
 struct Frame
 {
